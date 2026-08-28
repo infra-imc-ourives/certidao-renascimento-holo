@@ -60,6 +60,13 @@ Qualquer hospedagem de arquivo estático serve. Opções, da mais simples para a
 
 Não publicar em serviço que injete anúncios ou rastreadores.
 
+## Como saber qual versão está publicada
+
+O rodapé do formulário mostra a versão (`v1.1`). Se o site publicado não mostrar a
+versão, ou mostrar uma anterior, o arquivo no ar não é o mais recente: republique o
+`index.html` deste repositório. A versão fica no topo do `<script>`, na constante
+`VERSAO`, e acompanha cada entrega na planilha.
+
 ## Passo 5: testar
 
 1. Abra o link publicado, preencha nome, e-mail, marque os seis itens do acordo, avance até a última etapa, assine e clique em **Entregar minha Certidão**.
@@ -84,8 +91,10 @@ Na planilha criada no Passo 1, aba **Certidões**. Cada Certidão entregue vira 
 
 Perguntas que se repetem entre os cinco sonhos são identificadas pelo sonho a que
 pertencem: `SONHO 1 · Nome do sonho`, `SONHO 2 · Nome do sonho`, e assim por diante.
-A última coluna, `ID da entrega`, é técnica: é ela que permite ao script reescrever a
-linha de uma aluna que reenviou, em vez de criar uma linha nova. Não apagar nem reordenar.
+As duas últimas colunas são técnicas e não devem ser apagadas nem reordenadas:
+`ID da entrega` é o que permite ao script reescrever a linha de uma aluna que reenviou,
+em vez de criar uma linha nova; `Versão do formulário` registra qual versão do
+`index.html` gerou aquela entrega.
 
 Quem tem acesso à planilha vê tudo; quem não tem, não vê nada. Não existe painel separado.
 

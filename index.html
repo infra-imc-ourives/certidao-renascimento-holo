@@ -208,13 +208,16 @@ p.texto.suave{color:var(--suave);font-size:15px}
 
 <main class="folha" id="folha"></main>
 
-<p class="rodape">Certidão de Renascimento · Conteúdo e autoria intelectual de <b>Elainne Ourives</b> · Holo Cocriação 2026</p>
+<p class="rodape">Certidão de Renascimento · Conteúdo e autoria intelectual de <b>Elainne Ourives</b> · Holo Cocriação 2026 · <span id="versao"></span></p>
 <div class="toast" id="toast"></div>
 
 <script>
 /* ============================================================
    CONFIGURAÇÃO (a equipe preenche estes três campos)
    ============================================================ */
+const VERSAO = "1.1";  // aparece no rodapé e vai junto com cada entrega:
+                       // serve para conferir qual versão do formulário está publicada
+
 const CONFIG = {
   ENDPOINT: "",  // URL do Web App do Google Apps Script (veja o guia de instalação)
   LINK_PRIVACIDADE: "",  // link da política de privacidade do Holo
@@ -954,7 +957,7 @@ async function enviar(){
   if(!CONFIG.ENDPOINT){ erro.textContent="O envio ainda não foi ativado pela equipe do Holo. Baixe a sua cópia e envie pelo canal indicado na plataforma."; erro.classList.add("on"); return; }
   const btn=document.getElementById("btnEnviar"); const rotuloBtn=btn.textContent; btn.disabled=true; btn.textContent="Entregando…";
   const {colunas, valores}=montarRegistro();
-  const payload=JSON.stringify({token:"holo-certidao", idEntrega, colunas, valores, enviarCopia:!!CONFIG.ENVIAR_COPIA_ALUNO, emailAluno:(R.id_email||"").trim(), nomeAluno:(R.id_nome||"").trim()});
+  const payload=JSON.stringify({token:"holo-certidao", versao:VERSAO, idEntrega, colunas, valores, enviarCopia:!!CONFIG.ENVIAR_COPIA_ALUNO, emailAluno:(R.id_email||"").trim(), nomeAluno:(R.id_nome||"").trim()});
   try{
     let ok=false, recusa="";
     try{
@@ -993,6 +996,7 @@ function telaFinal(){
 /* ============================================================
    INÍCIO
    ============================================================ */
+document.getElementById("versao").textContent = "v"+VERSAO;
 carregar();
 if(enviado){ renderTrilha(); telaFinal(); } else { render(); }
 </script>

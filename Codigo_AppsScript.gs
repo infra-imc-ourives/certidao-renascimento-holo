@@ -14,6 +14,7 @@ var RESPONDER_PARA = "";                      // e-mail de suporte para resposta
 var ASSUNTO_COPIA = "Sua Certidão de Renascimento · Holo Cocriação";
 var COL_ID = "ID da entrega";                 // coluna técnica: evita linha duplicada em reenvio
 var COL_ERRO_EMAIL = "Cópia por e-mail";
+var COL_VERSAO = "Versão do formulário";     // coluna técnica: qual build gerou a entrega
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -41,6 +42,7 @@ function doPost(e) {
       if (vistas[c] > (existentes[c] || 0)) novas.push(c);
     });
     if (novas.indexOf(COL_ID) === -1 && !existentes[COL_ID]) novas.push(COL_ID);
+    if (novas.indexOf(COL_VERSAO) === -1 && !existentes[COL_VERSAO]) novas.push(COL_VERSAO);
 
     if (novas.length) {
       garantirColunas(aba, cabecalho.length + novas.length);
@@ -64,6 +66,8 @@ function doPost(e) {
     var idEntrega = String(dados.idEntrega || "");
     var colId = cabecalho.indexOf(COL_ID);
     if (colId !== -1) linha[colId] = idEntrega;
+    var colVersao = cabecalho.indexOf(COL_VERSAO);
+    if (colVersao !== -1) linha[colVersao] = String(dados.versao || "");
     var alvo = (idEntrega && colId !== -1) ? procurarLinha(aba, colId + 1, idEntrega) : 0;
     var atualizada = false;
     if (alvo) {

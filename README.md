@@ -54,6 +54,8 @@ Web App do Apps Script, que grava uma linha na aba `Certidões`.
 - Cada entrega carrega um `ID da entrega` guardado no aparelho da aluna. Reenviar
   reescreve a mesma linha em vez de duplicá-la — inclusive quando a primeira tentativa
   chegou ao servidor mas a resposta se perdeu no caminho.
+- O rodapé mostra a versão publicada (`v1.1`), e ela vai junto com cada entrega na
+  coluna `Versão do formulário`. É assim que se confere se o site no ar está atualizado.
 - O script responde HTTP 200 mesmo quando recusa a entrega, então o formulário lê o
   corpo da resposta: se vier `ok:false`, a aluna vê o motivo em vez de uma confirmação
   falsa.
