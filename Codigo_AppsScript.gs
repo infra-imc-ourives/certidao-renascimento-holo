@@ -12,11 +12,14 @@ var TOKEN = "holo-certidao";                 // igual ao token enviado pelo form
 var NOME_REMETENTE = "Holo Cocriação";        // nome que aparece no e-mail da aluna
 var RESPONDER_PARA = "";                      // e-mail de suporte para respostas (opcional)
 var ASSUNTO_COPIA = "Sua Certidão de Renascimento · Holo Cocriação";
+var COL_ID = "ID da entrega";                 // coluna técnica: evita linha duplicada em reenvio
+var COL_ERRO_EMAIL = "Cópia por e-mail";
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
+    if (!e || !e.postData || !e.postData.contents) return resposta({ ok: false, erro: "requisição vazia" });
     var dados = JSON.parse(e.postData.contents);
     if (dados.token !== TOKEN) return resposta({ ok: false, erro: "token inválido" });
 
@@ -24,25 +27,52 @@ function doPost(e) {
     var aba = ss.getSheetByName(NOME_ABA) || ss.insertSheet(NOME_ABA);
     var colunas = dados.colunas || [];
     var valores = dados.valores || [];
+    if (!colunas.length) return resposta({ ok: false, erro: "entrega sem colunas" });
 
-    // Cabeçalho: criado na primeira entrega; colunas novas são acrescentadas se surgirem
+    // Cabeçalho: criado na primeira entrega; colunas novas são acrescentadas se surgirem.
+    // A contagem por rótulo evita que dois campos de mesmo nome virem uma coluna só.
     var ultimaCol = aba.getLastColumn();
     var cabecalho = ultimaCol > 0 ? aba.getRange(1, 1, 1, ultimaCol).getValues()[0] : [];
+    var existentes = contar(cabecalho);
+    var vistas = {};
     var novas = [];
-    colunas.forEach(function (c) { if (cabecalho.indexOf(c) === -1) novas.push(c); });
+    colunas.forEach(function (c) {
+      vistas[c] = (vistas[c] || 0) + 1;
+      if (vistas[c] > (existentes[c] || 0)) novas.push(c);
+    });
+    if (novas.indexOf(COL_ID) === -1 && !existentes[COL_ID]) novas.push(COL_ID);
+
     if (novas.length) {
+      garantirColunas(aba, cabecalho.length + novas.length);
       aba.getRange(1, cabecalho.length + 1, 1, novas.length).setValues([novas]);
       cabecalho = cabecalho.concat(novas);
       aba.getRange(1, 1, 1, cabecalho.length).setFontWeight("bold").setBackground("#01132C").setFontColor("#00C7E9");
       aba.setFrozenRows(1);
-      aba.setFrozenColumns(4);
+      aba.setFrozenColumns(Math.min(4, cabecalho.length));
     }
 
+    // Monta a linha consumindo cada rótulo repetido uma vez, na ordem de envio
+    var proxima = {};
     var linha = cabecalho.map(function (c) {
-      var i = colunas.indexOf(c);
-      return i === -1 ? "" : valores[i];
+      var i = colunas.indexOf(c, proxima[c] || 0);
+      if (i === -1) return "";
+      proxima[c] = i + 1;
+      return valores[i];
     });
-    aba.appendRow(linha);
+
+    // Uma entrega = uma linha. Reenvio da mesma aluna(o) atualiza a linha, não duplica.
+    var idEntrega = String(dados.idEntrega || "");
+    var colId = cabecalho.indexOf(COL_ID);
+    if (colId !== -1) linha[colId] = idEntrega;
+    var alvo = (idEntrega && colId !== -1) ? procurarLinha(aba, colId + 1, idEntrega) : 0;
+    var atualizada = false;
+    if (alvo) {
+      aba.getRange(alvo, 1, 1, linha.length).setValues([linha]);
+      atualizada = true;
+    } else {
+      garantirColunas(aba, linha.length);
+      aba.appendRow(linha);
+    }
 
     // Cópia para a aluna(o)
     var copiaEnviada = false;
@@ -51,18 +81,43 @@ function doPost(e) {
         enviarCopia(dados.emailAluno, dados.nomeAluno, colunas, valores);
         copiaEnviada = true;
       } catch (errMail) {
-        // registra a falha na última coluna sem bloquear a entrega
-        var col = cabecalho.indexOf("Cópia por e-mail");
-        if (col === -1) { aba.getRange(1, cabecalho.length + 1).setValue("Cópia por e-mail"); col = cabecalho.length; }
-        aba.getRange(aba.getLastRow(), col + 1).setValue("falhou: " + errMail);
+        // registra a falha sem bloquear a entrega
+        var col = cabecalho.indexOf(COL_ERRO_EMAIL);
+        if (col === -1) {
+          garantirColunas(aba, cabecalho.length + 1);
+          aba.getRange(1, cabecalho.length + 1).setValue(COL_ERRO_EMAIL);
+          col = cabecalho.length;
+        }
+        aba.getRange(alvo || aba.getLastRow(), col + 1).setValue("falhou: " + errMail);
       }
     }
-    return resposta({ ok: true, copia: copiaEnviada });
+    return resposta({ ok: true, copia: copiaEnviada, atualizada: atualizada });
   } catch (err) {
     return resposta({ ok: false, erro: String(err) });
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Planilha nova nasce com 26 colunas; a Certidão tem mais de 350. */
+function garantirColunas(aba, quantas) {
+  var max = aba.getMaxColumns();
+  if (quantas > max) aba.insertColumnsAfter(max, quantas - max);
+}
+
+function contar(lista) {
+  var c = {};
+  lista.forEach(function (x) { c[x] = (c[x] || 0) + 1; });
+  return c;
+}
+
+/** Procura o id da entrega na coluna indicada. Devolve o número da linha ou 0. */
+function procurarLinha(aba, coluna, id) {
+  var ultima = aba.getLastRow();
+  if (ultima < 2) return 0;
+  var col = aba.getRange(2, coluna, ultima - 1, 1).getValues();
+  for (var i = 0; i < col.length; i++) if (String(col[i][0]) === id) return i + 2;
+  return 0;
 }
 
 function enviarCopia(email, nome, colunas, valores) {

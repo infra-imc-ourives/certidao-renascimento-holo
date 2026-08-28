@@ -668,18 +668,48 @@ let enviado = false;
 const LABELS = {}; // chave -> rótulo legível (para a planilha)
 const ORDEM_CHAVES = [];
 
+/* Contexto de cada bloco (só é usado para desfazer rótulos repetidos na planilha:
+   sem isso, as cinco versões de "Nome do sonho" virariam a mesma coluna) */
+const CONTEXTO = {};
+(function mapearContexto(){
+  const marcar=(k,ctx)=>{ if(k && CONTEXTO[k]===undefined) CONTEXTO[k]=ctx; };
+  ETAPAS.forEach(E=>{
+    let ctx = E.nome || "";
+    E.blocos.forEach(b=>{
+      if(b.t==="h3"){
+        const num = b.num===undefined ? "" : String(b.num);
+        ctx = num ? (/^\d+$/.test(num) ? num+". "+(b.text||"") : num) : (b.text || E.nome || "");
+      }
+      marcar(b.k, ctx);
+      if(Array.isArray(b.items)) b.items.forEach(i=>marcar(i.k, ctx));
+    });
+  });
+})();
+function contextoDe(k){
+  if(CONTEXTO[k]!==undefined) return CONTEXTO[k];
+  let melhor="", ctx="";
+  for(const bk in CONTEXTO){ if(k.indexOf(bk)===0 && bk.length>melhor.length){ melhor=bk; ctx=CONTEXTO[bk]; } }
+  return ctx;
+}
+
+let idEntrega = "";
 function carregar(){
   try{
     const raw = localStorage.getItem(CONFIG.CHAVE_LOCAL);
-    if(raw){ const d = JSON.parse(raw); R = d.R||{}; etapa = d.etapa||0; enviado = !!d.enviado; }
+    if(raw){ const d = JSON.parse(raw); R = d.R||{}; etapa = d.etapa||0; enviado = !!d.enviado; idEntrega = d.idEntrega||""; }
   }catch(e){}
+  if(!idEntrega) idEntrega = novoId();
+}
+function novoId(){
+  try{ if(crypto && crypto.randomUUID) return crypto.randomUUID(); }catch(e){}
+  return "id-"+Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
 }
 let salvarTimer;
 function salvar(imediato){
   clearTimeout(salvarTimer);
   const fn = ()=>{
     try{
-      localStorage.setItem(CONFIG.CHAVE_LOCAL, JSON.stringify({R, etapa, enviado, quando:new Date().toISOString()}));
+      localStorage.setItem(CONFIG.CHAVE_LOCAL, JSON.stringify({R, etapa, enviado, idEntrega, quando:new Date().toISOString()}));
       document.getElementById("salvoQuando").textContent = "Salvo às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
     }catch(e){
       document.getElementById("salvoQuando").textContent = "Não foi possível salvar neste navegador";
@@ -808,7 +838,7 @@ function render(){
   const ultima = etapa===ETAPAS.length-1;
   h+=`<div class="nav"><div>${etapa>0?`<button class="btn suave" id="btnVoltar">← Voltar</button>`:''}</div><div class="dir">`;
   if(E.capa){ h+=`<button class="btn principal" id="btnAvancar">Começar minha Certidão →</button>`; }
-  else if(ultima){ h+=`<button class="btn" id="btnCopia">Baixar minha cópia</button><button class="btn ouro" id="btnEnviar">Entregar minha Certidão</button>`; }
+  else if(ultima){ h+=`<button class="btn" id="btnCopia">Baixar minha cópia</button><button class="btn ouro" id="btnEnviar">${enviado?"Atualizar minha entrega":"Entregar minha Certidão"}</button>`; }
   else { h+=`<button class="btn" id="btnDepois">Salvar e continuar depois</button><button class="btn principal" id="btnAvancar">Continuar →</button>`; }
   h+=`</div></div>`;
 
@@ -870,17 +900,34 @@ function toast(m){ const t=document.getElementById("toast"); t.textContent=m; t.
    EXPORTAÇÃO E ENVIO
    ============================================================ */
 function registrarTudo(){ // percorre todas as etapas para garantir rótulos de todas as chaves
-  const salvo = etapa; const folha=document.getElementById("folha"); const html=folha.innerHTML;
+  // as funções campo* só devolvem texto e registram rótulos: não tocam na página.
+  // (salvar e recolocar o innerHTML aqui trocava os elementos por cópias novas,
+  //  o que desligava os botões e fazia a mensagem de erro do envio nunca aparecer)
+  const salvo = etapa;
   for(let i=0;i<ETAPAS.length;i++){ etapa=i; const E=ETAPAS[i]; E.blocos.forEach(b=>{ try{
     switch(b.t){ case "text": campoTexto(b); break; case "date": campoData(b); break; case "area": campoArea(b); break; case "frase": campoFrase(b); break; case "list": campoLista(b); break; case "check": campoCheck(b); break; case "radio": campoRadio(b); break; case "table": campoTabela(b); break; case "scores": campoScores(b); break; case "consent": campoConsent(b); break; case "grid": b.items.forEach(i=>i.t==="date"?campoData(i):campoTexto(i)); break;
       case "declaracao": ["c_decl_pessoa","c_decl_permite","c_decl_nao_negocia"].forEach((k,j)=>reg(k,["Declaração: renascer como uma pessoa que","Declaração: que se permite","Declaração: que não negocia mais"][j])); break; }
   }catch(e){} }); }
-  etapa=salvo; folha.innerHTML=html;
+  etapa=salvo;
 }
 function montarRegistro(){
   registrarTudo();
   const colunas=["Data de envio","Turma"], valores=[new Date().toLocaleString("pt-BR"), CONFIG.TURMA];
-  ORDEM_CHAVES.forEach(k=>{ let v=R[k]; if(Array.isArray(v)) v=v.join(" | "); colunas.push(LABELS[k]); valores.push(v===undefined||v===null?"":String(v)); });
+  const repetidos={};
+  ORDEM_CHAVES.forEach(k=>{ const l=LABELS[k]; repetidos[l]=(repetidos[l]||0)+1; });
+  ORDEM_CHAVES.forEach(k=>{
+    let v=R[k]; if(Array.isArray(v)) v=v.join(" | ");
+    let rot=LABELS[k];
+    if(repetidos[rot]>1){ const c=contextoDe(k); if(c) rot=c+" · "+rot; }
+    colunas.push(rot); valores.push(v===undefined||v===null?"":String(v));
+  });
+  // rede de segurança: nenhuma coluna pode se repetir, ou a planilha grava
+  // a mesma resposta em duas colunas e perde a outra
+  const usados={};
+  for(let i=0;i<colunas.length;i++){
+    const base=colunas[i];
+    if(usados[base]){ colunas[i]=base+" ["+(++usados[base])+"]"; } else { usados[base]=1; }
+  }
   return {colunas, valores};
 }
 function pendencias(){
@@ -905,23 +952,31 @@ async function enviar(){
   const p=pendencias();
   if(p.length){ pend.innerHTML=`<b>Antes de entregar, preencha:</b><ul>${p.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`; pend.classList.add("on"); pend.scrollIntoView({behavior:"smooth",block:"center"}); return; }
   if(!CONFIG.ENDPOINT){ erro.textContent="O envio ainda não foi ativado pela equipe do Holo. Baixe a sua cópia e envie pelo canal indicado na plataforma."; erro.classList.add("on"); return; }
-  const btn=document.getElementById("btnEnviar"); btn.disabled=true; btn.textContent="Entregando…";
+  const btn=document.getElementById("btnEnviar"); const rotuloBtn=btn.textContent; btn.disabled=true; btn.textContent="Entregando…";
   const {colunas, valores}=montarRegistro();
-  const payload=JSON.stringify({token:"holo-certidao", colunas, valores, enviarCopia:!!CONFIG.ENVIAR_COPIA_ALUNO, emailAluno:(R.id_email||"").trim(), nomeAluno:(R.id_nome||"").trim()});
+  const payload=JSON.stringify({token:"holo-certidao", idEntrega, colunas, valores, enviarCopia:!!CONFIG.ENVIAR_COPIA_ALUNO, emailAluno:(R.id_email||"").trim(), nomeAluno:(R.id_nome||"").trim()});
   try{
-    let ok=false;
+    let ok=false, recusa="";
     try{
       const r=await fetch(CONFIG.ENDPOINT,{method:"POST",body:payload,headers:{"Content-Type":"text/plain;charset=utf-8"},redirect:"follow"});
-      ok = r.ok;
+      if(r.ok){
+        // o script responde 200 mesmo quando recusa a entrega: é preciso ler o corpo
+        let corpo=null; try{ corpo=JSON.parse(await r.text()); }catch(e){}
+        if(corpo && corpo.ok===false){ recusa = corpo.erro || "recusada pelo servidor"; }
+        else ok=true;
+      }
     }catch(e){
       await fetch(CONFIG.ENDPOINT,{method:"POST",mode:"no-cors",body:payload,headers:{"Content-Type":"text/plain;charset=utf-8"}});
       ok=true; // no-cors não permite ler a resposta; o Apps Script registra normalmente
     }
+    if(recusa) throw new Error("recusa:"+recusa);
     if(!ok) throw new Error("resposta");
     enviado=true; salvar(true); telaFinal();
   }catch(e){
-    btn.disabled=false; btn.textContent="Entregar minha Certidão";
-    erro.textContent="Não foi possível entregar agora. Verifique a conexão e tente de novo. Suas respostas continuam salvas neste aparelho; se preferir, baixe a sua cópia.";
+    btn.disabled=false; btn.textContent=rotuloBtn;
+    erro.textContent = String(e.message||"").indexOf("recusa:")===0
+      ? "A entrega foi recusada pelo sistema do Holo ("+String(e.message).slice(7)+"). Baixe a sua cópia e avise a equipe: nada foi perdido, suas respostas continuam salvas neste aparelho."
+      : "Não foi possível entregar agora. Verifique a conexão e tente de novo. Suas respostas continuam salvas neste aparelho; se preferir, baixe a sua cópia.";
     erro.classList.add("on");
   }
 }

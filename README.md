@@ -41,6 +41,23 @@ Todo o conteúdo está no bloco `ETAPAS` do `index.html`, em texto simples.
 Editar um rótulo ali é suficiente: o formulário se redesenha sozinho e a
 planilha cria automaticamente a coluna de qualquer pergunta nova.
 
+## Como a entrega chega na planilha
+
+Ao entregar, o formulário monta ~354 colunas (uma por pergunta) e envia tudo para o
+Web App do Apps Script, que grava uma linha na aba `Certidões`.
+
+- Cada rótulo de coluna é único. Perguntas repetidas entre os cinco sonhos levam o
+  prefixo do sonho (`SONHO 3 · Nome do sonho`), senão as cinco respostas cairiam na
+  mesma coluna e quatro se perderiam.
+- O script amplia a planilha quando ela é menor que o número de colunas necessárias
+  (uma planilha nova do Google nasce com 26).
+- Cada entrega carrega um `ID da entrega` guardado no aparelho da aluna. Reenviar
+  reescreve a mesma linha em vez de duplicá-la — inclusive quando a primeira tentativa
+  chegou ao servidor mas a resposta se perdeu no caminho.
+- O script responde HTTP 200 mesmo quando recusa a entrega, então o formulário lê o
+  corpo da resposta: se vier `ok:false`, a aluna vê o motivo em vez de uma confirmação
+  falsa.
+
 ## Dados
 
 As respostas contêm dados sensíveis. O acesso é controlado apenas pelo

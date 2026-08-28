@@ -28,6 +28,11 @@ Tempo estimado de instalação: 15 minutos.
 
 Se o Google mostrar o aviso "app não verificado", clique em Avançado → Acessar (não seguro). É o padrão para scripts internos.
 
+O `TOKEN` do script serve para descartar envios acidentais, não é senha: ele viaja
+dentro do `index.html`, que é público. Quem descobrir a URL do app pode gravar uma
+linha na planilha. Se aparecerem linhas estranhas, troque o `TOKEN` no script e no
+`index.html` e publique de novo.
+
 ## Passo 3: ativar o envio no formulário
 
 Abra `index.html` em um editor de texto e preencha os três campos no topo do bloco `CONFIG`:
@@ -58,18 +63,29 @@ Não publicar em serviço que injete anúncios ou rastreadores.
 ## Passo 5: testar
 
 1. Abra o link publicado, preencha nome, e-mail, marque os seis itens do acordo, avance até a última etapa, assine e clique em **Entregar minha Certidão**.
-2. Confira se a linha apareceu na aba `Certidões` da planilha (o cabeçalho é criado automaticamente na primeira entrega).
-3. Apague a linha de teste.
+2. Confira se a linha apareceu na aba `Certidões` da planilha (o cabeçalho e as colunas necessárias são criados automaticamente na primeira entrega).
+3. Opcional: volte em **Rever minhas respostas**, mude uma resposta e clique em **Atualizar minha entrega**. A mesma linha deve ser atualizada, sem criar uma segunda.
+4. Apague a linha de teste.
+
+Se a entrega for recusada pelo script (por exemplo, token diferente), o formulário
+mostra o motivo em vermelho em vez de dizer que entregou. Nenhuma resposta se perde:
+elas continuam salvas no aparelho.
 
 ## Como a aluna usa
 
 - Preenche em quantas sessões quiser. O progresso fica salvo no navegador e no aparelho em que começou (se trocar de celular para computador, começa do zero: avisar isso na orientação de entrega).
 - Pode pular qualquer pergunta. Só são obrigatórios: nome, e-mail, os seis itens do acordo e a assinatura final.
 - Ao entregar, pode baixar uma cópia em texto da própria Certidão.
+- Depois de entregar, pode rever as respostas e clicar em **Atualizar minha entrega**. A linha dela na planilha é reescrita, não duplicada (o formulário guarda um identificador da entrega no próprio aparelho).
 
 ## Onde a equipe vê as respostas
 
-Na planilha criada no Passo 1, aba **Certidões**. Cada Certidão entregue vira uma linha; cada pergunta vira uma coluna, com o texto da pergunta no cabeçalho (cerca de 350 colunas). As quatro primeiras colunas ficam congeladas: data de envio, turma, acordo e nome. As tabelas viram colunas do tipo `Diante do medo · Quem eu fui`; opções marcadas ficam separadas por ` | `.
+Na planilha criada no Passo 1, aba **Certidões**. Cada Certidão entregue vira uma linha; cada pergunta vira uma coluna, com o texto da pergunta no cabeçalho (cerca de 350 colunas; o script amplia a planilha sozinho, já que uma planilha nova nasce com 26). As quatro primeiras colunas ficam congeladas: data de envio, turma, acordo e nome. As tabelas viram colunas do tipo `Diante do medo · Quem eu fui`; opções marcadas ficam separadas por ` | `.
+
+Perguntas que se repetem entre os cinco sonhos são identificadas pelo sonho a que
+pertencem: `SONHO 1 · Nome do sonho`, `SONHO 2 · Nome do sonho`, e assim por diante.
+A última coluna, `ID da entrega`, é técnica: é ela que permite ao script reescrever a
+linha de uma aluna que reenviou, em vez de criar uma linha nova. Não apagar nem reordenar.
 
 Quem tem acesso à planilha vê tudo; quem não tem, não vê nada. Não existe painel separado.
 
