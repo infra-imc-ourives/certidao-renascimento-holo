@@ -18,3 +18,25 @@ CREATE TABLE IF NOT EXISTS certidoes_renascimento (
 
 CREATE UNIQUE INDEX IF NOT EXISTS certidoes_renascimento_email_uq
   ON certidoes_renascimento (email);
+
+-- Respostas separadas: uma linha por pergunta respondida, só deste formulário.
+-- É reescrita a cada entrega (o JSONB acima continua sendo a cópia completa).
+CREATE TABLE IF NOT EXISTS certidoes_renascimento_respostas (
+  id           BIGSERIAL PRIMARY KEY,
+  certidao_id  BIGINT  NOT NULL REFERENCES certidoes_renascimento (id) ON DELETE CASCADE,
+  email        TEXT    NOT NULL,   -- repetido de propósito: permite pesquisar sem JOIN
+  ordem        INTEGER NOT NULL,   -- posição da pergunta no formulário (1 = primeira)
+  coluna       TEXT    NOT NULL,   -- texto da pergunta, igual ao cabeçalho da planilha
+  valor        TEXT    NOT NULL,
+  CONSTRAINT certidoes_renascimento_respostas_ordem_uq UNIQUE (certidao_id, ordem)
+);
+
+CREATE INDEX IF NOT EXISTS certidoes_renascimento_respostas_email_idx
+  ON certidoes_renascimento_respostas (email);
+
+-- Preenche a partir das certidões que já existiam antes desta tabela.
+INSERT INTO certidoes_renascimento_respostas (certidao_id, email, ordem, coluna, valor)
+SELECT c.id, c.email, x.ordem, x.r->>'coluna', x.r->>'valor'
+  FROM certidoes_renascimento c
+ CROSS JOIN LATERAL jsonb_array_elements(c.respostas) WITH ORDINALITY AS x(r, ordem)
+ WHERE NOT EXISTS (SELECT 1 FROM certidoes_renascimento_respostas q WHERE q.certidao_id = c.id);

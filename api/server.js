@@ -89,11 +89,14 @@ app.post("/certidoes", async (req, res) => {
   colunas.forEach((c, i) => {
     const v = valores[i];
     if (v === "" || v === null || v === undefined) return;
-    respostas.push({ coluna: String(c), valor: String(v) });
+    // o Postgres rejeita o caractere NUL em texto e em JSONB
+    respostas.push({ coluna: String(c).replace(/\u0000/g, ""), valor: String(v).replace(/\u0000/g, "") });
   });
 
+  const cliente = await pool.connect();
   try {
-    const r = await pool.query(
+    await cliente.query("BEGIN");
+    const r = await cliente.query(
       `INSERT INTO certidoes_renascimento (email, nome, turma, versao, id_entrega, respostas)
        VALUES ($1, $2, $3, $4, $5, $6::jsonb)
        ON CONFLICT (email) DO UPDATE SET
@@ -105,7 +108,7 @@ app.post("/certidoes", async (req, res) => {
                               THEN certidoes_renascimento.envios + 1 ELSE certidoes_renascimento.envios END,
          id_entrega    = EXCLUDED.id_entrega,
          atualizado_em = now()
-       RETURNING (xmax = 0) AS criada`,
+       RETURNING id, (xmax = 0) AS criada`,
       [
         email,
         String(dados.nomeAluno || "").trim(),
@@ -115,10 +118,32 @@ app.post("/certidoes", async (req, res) => {
         JSON.stringify(respostas),
       ]
     );
+    const certidaoId = r.rows[0].id;
+
+    // Respostas separadas: reescreve o conjunto inteiro da certidão na mesma transação.
+    await cliente.query("DELETE FROM certidoes_renascimento_respostas WHERE certidao_id = $1", [certidaoId]);
+    if (respostas.length) {
+      await cliente.query(
+        `INSERT INTO certidoes_renascimento_respostas (certidao_id, email, ordem, coluna, valor)
+         SELECT $1, $2, t.ordem, t.coluna, t.valor
+           FROM unnest($3::int[], $4::text[], $5::text[]) AS t(ordem, coluna, valor)`,
+        [
+          certidaoId,
+          email,
+          respostas.map((_, i) => i + 1),
+          respostas.map((x) => x.coluna),
+          respostas.map((x) => x.valor),
+        ]
+      );
+    }
+    await cliente.query("COMMIT");
     res.json({ ok: true, atualizada: !r.rows[0].criada });
   } catch (err) {
+    await cliente.query("ROLLBACK").catch(() => {});
     console.error("gravar:", err.message);
     res.status(500).json({ ok: false, erro: "falha ao gravar" });
+  } finally {
+    cliente.release();
   }
 });
 

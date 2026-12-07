@@ -74,6 +74,21 @@ chave**. O navegador não fala direto com o banco, então há uma API pequena (N
 | Respostas | coluna `respostas` (JSONB): lista `{coluna, valor}` na ordem do formulário, só campos preenchidos |
 | Reenvio | mesmo e-mail atualiza a linha (não duplica). `envios` só sobe quando o `id_entrega` é outro |
 
+**Respostas separadas:** a tabela `certidoes_renascimento_respostas` guarda uma linha por
+pergunta respondida (`certidao_id`, `email`, `ordem`, `coluna`, `valor`), só deste
+formulário. A API a reescreve junto com a certidão, na mesma transação, e a migração
+preenche as certidões que já existiam. Apagar uma certidão apaga as respostas dela.
+
+```sql
+-- as respostas de um e-mail, na ordem do formulário
+SELECT ordem, coluna, valor FROM certidoes_renascimento_respostas
+WHERE email = 'maria@exemplo.com' ORDER BY ordem;
+
+-- quem respondeu algo parecido a uma pergunta
+SELECT email, valor FROM certidoes_renascimento_respostas
+WHERE coluna ILIKE '%Quem sou eu%' AND valor ILIKE '%texto%';
+```
+
 **Subir a API** (Dockerfile em `api/`; variáveis em `api/.env.example`):
 
 | Variável | Para quê |
