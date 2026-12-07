@@ -1,0 +1,16 @@
+{
+  "name": "certidao-renascimento-api",
+  "version": "1.0.0",
+  "private": true,
+  "description": "API que grava a Certidão de Renascimento no Postgres, com o e-mail como chave",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pg": "^8.13.1"
+  }
+}

@@ -54,11 +54,48 @@ Web App do Apps Script, que grava uma linha na aba `Certidões`.
 - Cada entrega carrega um `ID da entrega` guardado no aparelho da aluna. Reenviar
   reescreve a mesma linha em vez de duplicá-la — inclusive quando a primeira tentativa
   chegou ao servidor mas a resposta se perdeu no caminho.
-- O rodapé mostra a versão publicada (`v1.1`), e ela vai junto com cada entrega na
+- O rodapé mostra a versão publicada (`v1.2`), e ela vai junto com cada entrega na
   coluna `Versão do formulário`. É assim que se confere se o site no ar está atualizado.
 - O script responde HTTP 200 mesmo quando recusa a entrega, então o formulário lê o
   corpo da resposta: se vier `ok:false`, a aluna vê o motivo em vez de uma confirmação
   falsa.
+
+## Banco de dados (Postgres) · `api/`
+
+Além da planilha, cada entrega é gravada numa tabela Postgres, **com o e-mail como
+chave**. O navegador não fala direto com o banco, então há uma API pequena (Node +
+`pg`) em `api/`, que precisa rodar **na mesma rede do Postgres** (o host
+`bancos_de_dados_pesquisa_db` é um nome interno do Docker).
+
+| Item | Detalhe |
+| --- | --- |
+| Tabela | `certidoes_renascimento` (criada sozinha na primeira subida; veja `api/schema.sql`) |
+| Chave | `email`, sempre minúsculo e sem espaços, índice único |
+| Respostas | coluna `respostas` (JSONB): lista `{coluna, valor}` na ordem do formulário, só campos preenchidos |
+| Reenvio | mesmo e-mail atualiza a linha (não duplica). `envios` só sobe quando o `id_entrega` é outro |
+
+**Subir a API** (Dockerfile em `api/`; variáveis em `api/.env.example`):
+
+| Variável | Para quê |
+| --- | --- |
+| `DATABASE_URL` | conexão. Senha com `@` precisa ir codificada: `imc@102030` → `imc%40102030` |
+| `TOKEN_LEITURA` | segredo para consultar certidões. Sem ele a leitura fica desligada |
+| `ALLOWED_ORIGINS` | domínio(s) do formulário (CORS). Vazio = qualquer origem |
+
+**Ligar o formulário:** preencher `CONFIG.API_URL` no `index.html` com a URL pública da API.
+Vazio = só planilha, como antes. Se a API cair, a aluna ainda entrega (a planilha
+recebe) e o erro vai só para o console do navegador.
+
+**Recuperar pelo e-mail** (chamada de servidor para servidor — nunca do navegador da aluna):
+
+```
+GET {API_URL}/certidoes?email=maria@exemplo.com
+Authorization: Bearer {TOKEN_LEITURA}
+```
+
+Devolve `{ ok, certidao: { email, nome, turma, versao, envios, respostas[], criado_em, atualizado_em } }`
+ou `404` se não houver certidão para o e-mail. Não há leitura sem token: as respostas
+são dados sensíveis e o e-mail sozinho não prova quem pergunta.
 
 ## Dados
 

@@ -215,11 +215,12 @@ p.texto.suave{color:var(--suave);font-size:15px}
 /* ============================================================
    CONFIGURAÇÃO (a equipe preenche estes três campos)
    ============================================================ */
-const VERSAO = "1.1";  // aparece no rodapé e vai junto com cada entrega:
+const VERSAO = "1.2";  // aparece no rodapé e vai junto com cada entrega:
                        // serve para conferir qual versão do formulário está publicada
 
 const CONFIG = {
   ENDPOINT: "https://script.google.com/macros/s/AKfycbyfaknWI86zbEVM_gny5JmgfpL3r4mjQM4wnjABTZ7OfsNxmXHQ_FYoiYM05woOkHtu/exec",  // URL do Web App do Google Apps Script (veja o guia de instalação)
+  API_URL: "",  // URL base da API do banco (pasta api/), ex.: https://certidao-api.seudominio.com.br — vazio = não grava no banco
   LINK_PRIVACIDADE: "",  // link da política de privacidade do Holo
   CANAL_DADOS: "",  // canal oficial para informações, correção ou exclusão de dados (e-mail ou WhatsApp). Se vazio, a linha não aparece.
   ENVIAR_COPIA_ALUNO: true,  // true = a aluna recebe por e-mail uma cópia completa da própria Certidão ao entregar
@@ -949,6 +950,19 @@ function baixarCopia(){
   a.href=URL.createObjectURL(blob); a.download=`Certidao_Renascimento_${(R.id_nome||"Holo").replace(/[^\p{L}\p{N}]+/gu,"_")}.txt`; a.click();
   toast("Cópia baixada. Guarde este arquivo.");
 }
+/* Grava a mesma entrega no Postgres (e-mail = chave). Uma nova tentativa, sem bloquear a aluna. */
+async function gravarNoBanco(payload){
+  if(!CONFIG.API_URL) return;
+  for(let t=0;t<2;t++){
+    try{
+      const ctrl=new AbortController(); const timer=setTimeout(()=>ctrl.abort(),8000);
+      const r=await fetch(CONFIG.API_URL.replace(/\/+$/,"")+"/certidoes",{method:"POST",body:payload,headers:{"Content-Type":"text/plain;charset=utf-8"},signal:ctrl.signal});
+      clearTimeout(timer);
+      if(r.ok) return;
+      if(r.status>=400 && r.status<500) { console.warn("Banco recusou a entrega:", r.status); return; }
+    }catch(e){ console.warn("Falha ao gravar no banco (tentativa "+(t+1)+")", e); }
+  }
+}
 async function enviar(){
   const pend=document.getElementById("pendentes"), erro=document.getElementById("erro");
   pend.classList.remove("on"); erro.classList.remove("on");
@@ -974,6 +988,7 @@ async function enviar(){
     }
     if(recusa) throw new Error("recusa:"+recusa);
     if(!ok) throw new Error("resposta");
+    await gravarNoBanco(payload); // a planilha já recebeu; o banco não pode derrubar a entrega
     enviado=true; salvar(true); telaFinal();
   }catch(e){
     btn.disabled=false; btn.textContent=rotuloBtn;
